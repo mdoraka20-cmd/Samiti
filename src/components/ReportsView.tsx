@@ -6,6 +6,7 @@ import {
   Loader2,
   CheckCircle2,
   X,
+  Share2,
 } from 'lucide-react';
 import { useSamiti } from '../context/SamitiContext';
 import {
@@ -19,6 +20,7 @@ import {
   getMonthNameWithLang,
 } from '../utils/translations';
 import { downloadElementAsPdf, printOrDownloadPdf } from '../utils/printHelper';
+import { ShareReportModal } from './ShareReportModal';
 
 interface ReportsViewProps {
   initialSubTab?: string;
@@ -53,6 +55,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
+  const [showShareModal, setShowShareModal] = useState(false);
 
   const activeMembers = data.members.filter((m) => m.active);
 
@@ -75,33 +78,155 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const handlePrint = async () => {
     setIsGeneratingPdf(true);
     setPrintFeedback(null);
-    const filename = getReportName();
-    const res = await printOrDownloadPdf('reports-printable-container', filename);
-    setIsGeneratingPdf(false);
-    if (res.method === 'pdf' && res.success) {
-      setPrintFeedback(
-        lang === 'en'
-          ? 'Print-ready PDF report downloaded successfully!'
-          : 'প্রিন্ট-রেডি PDF রিপোর্ট ডাউনলোড হয়েছে!'
-      );
-      setTimeout(() => setPrintFeedback(null), 4000);
+    try {
+      const filename = getReportName();
+      const res = await printOrDownloadPdf('reports-printable-container', filename);
+      if (res.method === 'pdf' && res.success) {
+        setPrintFeedback(
+          lang === 'en'
+            ? 'Print-ready PDF report downloaded successfully!'
+            : 'প্রিন্ট-রেডি PDF রিপোর্ট ডাউনলোড হয়েছে!'
+        );
+        setTimeout(() => setPrintFeedback(null), 4000);
+      }
+    } finally {
+      setIsGeneratingPdf(false);
     }
   };
 
   const handleDownloadPdf = async () => {
     setIsGeneratingPdf(true);
     setPrintFeedback(null);
-    const filename = getReportName();
-    const ok = await downloadElementAsPdf('reports-printable-container', filename);
-    setIsGeneratingPdf(false);
-    if (ok) {
-      setPrintFeedback(
-        lang === 'en'
-          ? 'PDF report downloaded successfully!'
-          : 'PDF রিপোর্ট ডাউনলোড হয়েছে!'
-      );
-      setTimeout(() => setPrintFeedback(null), 4000);
+    try {
+      const filename = getReportName();
+      const ok = await downloadElementAsPdf('reports-printable-container', filename);
+      if (ok) {
+        setPrintFeedback(
+          lang === 'en'
+            ? 'PDF report downloaded successfully!'
+            : 'PDF রিপোর্ট ডাউনলোড হয়েছে!'
+        );
+        setTimeout(() => setPrintFeedback(null), 4000);
+      }
+    } finally {
+      setIsGeneratingPdf(false);
     }
+  };
+
+  const getReportSharePayload = () => {
+    const orgName = data.settings.heading;
+    const isEn = lang === 'en';
+
+    if (activeTab === 'ind') {
+      const member = data.members.find((x) => x.id === selectedMemberId);
+      const mPayments = data.payments
+        .filter((p) => p.member_id === selectedMemberId)
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+      const totalPaid = mPayments.reduce((s, p) => s + p.amount, 0);
+
+      const recentLines = mPayments
+        .slice(-5)
+        .map(
+          (p) =>
+            `• ${p.date} | #${formatReceiptId(p.receipt_id)} | ${p.description}: ${formatCurrencyWithLang(p.amount, lang)}`
+        )
+        .join('\n');
+
+      const summaryText = isEn
+        ? `${orgName}\nMember Ledger Report\n--------------------\nMember: ${member?.name || '-'} (${formatMemberId(selectedMemberId)})\nMobile: ${member?.mobile || '-'}\nShares: ${member?.share_count || 1}\nTotal Deposited: ${formatCurrencyWithLang(totalPaid, lang)}\n${recentLines ? `\nRecent Transactions:\n${recentLines}` : ''}`
+        : `${orgName}\nসদস্য ভিত্তিক হিসাব বিবরণী\n--------------------\nসদস্য: ${member?.name || '-'} (${formatMemberId(selectedMemberId)})\nমোবাইল: ${member?.mobile || '-'}\nশেয়ার: ${formatNumberWithLang(member?.share_count || 1, lang)}টি\nসর্বমোট জমা: ${formatCurrencyWithLang(totalPaid, lang)}\n${recentLines ? `\nসাম্প্রতিক লেনদেন:\n${recentLines}` : ''}`;
+
+      return {
+        title: isEn
+          ? `Member Report - ${member?.name || ''}`
+          : `সদস্য রিপোর্ট - ${member?.name || ''}`,
+        summaryText,
+        recipientPhone: member?.mobile,
+        recipientName: member?.name,
+      };
+    }
+
+    if (activeTab === 'month') {
+      const monthLabel = getMonthNameWithLang(selectedMonth, lang);
+      const monthPayments = data.payments.filter((p) => p.month === selectedMonth);
+      let grandChanda = 0;
+      let grandOther = 0;
+      let paidCount = 0;
+
+      activeMembers.forEach((m) => {
+        const mp = monthPayments.filter((p) => p.member_id === m.id);
+        const chanda = mp.filter((p) => p.category !== 'other').reduce((s, p) => s + p.amount, 0);
+        const other = mp.filter((p) => p.category === 'other').reduce((s, p) => s + p.amount, 0);
+        grandChanda += chanda;
+        grandOther += other;
+        if (chanda > 0) paidCount++;
+      });
+
+      const dueCount = activeMembers.length - paidCount;
+      const summaryText = isEn
+        ? `${orgName}\nMonthly Collection Register (${monthLabel})\n--------------------\nTotal Active Members: ${activeMembers.length}\nPaid: ${paidCount} | Due: ${dueCount}\nRegular Chanda: ${formatCurrencyWithLang(grandChanda, lang)}\nOther Receipts: ${formatCurrencyWithLang(grandOther, lang)}\nTotal Collected: ${formatCurrencyWithLang(grandChanda + grandOther, lang)}`
+        : `${orgName}\nমাসিক আদায় রেজিস্টার (${monthLabel})\n--------------------\nমোট সক্রিয় সদস্য: ${formatNumberWithLang(activeMembers.length, lang)} জন\nপরিশোধ করেছেন: ${formatNumberWithLang(paidCount, lang)} জন | বকেয়া: ${formatNumberWithLang(dueCount, lang)} জন\nনিয়মিত চাঁদা: ${formatCurrencyWithLang(grandChanda, lang)}\nঅন্যান্য আদায়: ${formatCurrencyWithLang(grandOther, lang)}\nমোট আদায়: ${formatCurrencyWithLang(grandChanda + grandOther, lang)}`;
+
+      return {
+        title: isEn
+          ? `Monthly Report (${monthLabel})`
+          : `মাসিক রিপোর্ট (${monthLabel})`,
+        summaryText,
+      };
+    }
+
+    if (activeTab === 'dc') {
+      const inRange = (d: string) => (!dateFrom || d >= dateFrom) && (!dateTo || d <= dateTo);
+      const totalCredit =
+        data.payments.filter((p) => inRange(p.date)).reduce((s, p) => s + p.amount, 0) +
+        data.entries
+          .filter((e) => inRange(e.date) && e.type === 'income')
+          .reduce((s, e) => s + e.amount, 0);
+      const totalDebit = data.entries
+        .filter((e) => inRange(e.date) && e.type === 'expense')
+        .reduce((s, e) => s + e.amount, 0);
+      const net = totalCredit - totalDebit;
+      const rangeStr =
+        dateFrom || dateTo
+          ? `${dateFrom || '...'} - ${dateTo || '...'}`
+          : isEn
+          ? 'All Time'
+          : 'সার্বিক শুরু হতে বর্তমান';
+
+      const summaryText = isEn
+        ? `${orgName}\nCashbook & Debit-Credit Report\nPeriod: ${rangeStr}\n--------------------\nTotal Credit (Income): ${formatCurrencyWithLang(totalCredit, lang)}\nTotal Debit (Expense): ${formatCurrencyWithLang(totalDebit, lang)}\nNet Balance: ${formatCurrencyWithLang(net, lang)}`
+        : `${orgName}\nজমা-খরচ ও ক্যাশবুক রিপোর্ট\nসময়কাল: ${rangeStr}\n--------------------\nমোট ক্রেডিট (জমা): ${formatCurrencyWithLang(totalCredit, lang)}\nমোট ডেবিট (খরচ): ${formatCurrencyWithLang(totalDebit, lang)}\nনিট ব্যালেন্স: ${formatCurrencyWithLang(net, lang)}`;
+
+      return {
+        title: isEn ? 'Cashbook & Debit-Credit Report' : 'জমা-খরচ ও ক্যাশবুক রিপোর্ট',
+        summaryText,
+      };
+    }
+
+    // Tab 4: acc
+    const totalChanda = data.payments
+      .filter((p) => p.category !== 'other')
+      .reduce((s, p) => s + p.amount, 0);
+    const totalOther = data.payments
+      .filter((p) => p.category === 'other')
+      .reduce((s, p) => s + p.amount, 0);
+    const totalIncome = data.entries
+      .filter((e) => e.type === 'income')
+      .reduce((s, e) => s + e.amount, 0);
+    const totalExpense = data.entries
+      .filter((e) => e.type === 'expense')
+      .reduce((s, e) => s + e.amount, 0);
+    const grandIncome = totalChanda + totalOther + totalIncome;
+    const netFund = grandIncome - totalExpense;
+
+    const summaryText = isEn
+      ? `${orgName}\nFund Summary & Balance Sheet\n--------------------\nRegular Chanda: ${formatCurrencyWithLang(totalChanda, lang)}\nOther Receipts: ${formatCurrencyWithLang(totalOther, lang)}\nGeneral Income: ${formatCurrencyWithLang(totalIncome, lang)}\nTotal Revenue: ${formatCurrencyWithLang(grandIncome, lang)}\nTotal Operating Expense: ${formatCurrencyWithLang(totalExpense, lang)}\nNet Fund Balance: ${formatCurrencyWithLang(netFund, lang)}`
+      : `${orgName}\nহিসাব ভিত্তিক ফান্ড ও স্থিতি বিবরণী\n--------------------\nনিয়মিত চাঁদা: ${formatCurrencyWithLang(totalChanda, lang)}\nঅন্যান্য আদায়: ${formatCurrencyWithLang(totalOther, lang)}\nসাধারণ আয়: ${formatCurrencyWithLang(totalIncome, lang)}\nমোট আয়: ${formatCurrencyWithLang(grandIncome, lang)}\nমোট পরিচালন ব্যয়: ${formatCurrencyWithLang(totalExpense, lang)}\nসর্বমোট নিট ফান্ড স্থিতি: ${formatCurrencyWithLang(netFund, lang)}`;
+
+    return {
+      title: isEn ? 'Account & Fund Balance Sheet' : 'ফান্ড ও স্থিতি বিবরণী',
+      summaryText,
+    };
   };
 
   // CSV Export
@@ -161,6 +286,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setShowShareModal(true)}
+            className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shadow-sm"
+            title={lang === 'en' ? 'Send via WhatsApp, Facebook, or Other Apps' : 'ফেসবুক, হোয়াটসঅ্যাপ ও অন্যান্য অ্যাপে পাঠান'}
+          >
+            <Share2 className="w-4 h-4" />
+            <span>{lang === 'en' ? 'Send / Share' : 'পাঠান'}</span>
+          </button>
           <button
             onClick={handlePrint}
             disabled={isGeneratingPdf}
@@ -1117,6 +1250,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
           <button
+            onClick={() => setShowShareModal(true)}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer shadow-sm"
+            title={lang === 'en' ? 'Send via WhatsApp, Facebook, or Other Apps' : 'ফেসবুক, হোয়াটসঅ্যাপ ও অন্যান্য অ্যাপে পাঠান'}
+          >
+            <Share2 className="w-4 h-4" />
+            <span>{lang === 'en' ? 'Send / Share' : 'পাঠান'}</span>
+          </button>
+
+          <button
             onClick={handlePrint}
             disabled={isGeneratingPdf}
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer shadow-sm"
@@ -1148,6 +1290,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Share / Send Modal */}
+      {(() => {
+        const sharePayload = getReportSharePayload();
+        return (
+          <ShareReportModal
+            isOpen={showShareModal}
+            onClose={() => setShowShareModal(false)}
+            title={sharePayload.title}
+            summaryText={sharePayload.summaryText}
+            elementId="reports-printable-container"
+            filename={getReportName()}
+            recipientPhone={sharePayload.recipientPhone}
+            recipientName={sharePayload.recipientName}
+            lang={lang}
+          />
+        );
+      })()}
     </div>
   );
 };

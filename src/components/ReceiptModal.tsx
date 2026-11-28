@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   Printer,
-  Download,
   X,
   Phone,
   MapPin,
   CheckCircle2,
   Loader2,
+  Share2,
 } from 'lucide-react';
 import { PaymentItem, Member, Settings } from '../types/samiti';
 import { useSamiti } from '../context/SamitiContext';
@@ -22,7 +22,8 @@ import {
   formatDateWithLang,
   numberToEnglishWords,
 } from '../utils/translations';
-import { downloadElementAsPdf } from '../utils/printHelper';
+import { printOrDownloadPdf } from '../utils/printHelper';
+import { ShareReportModal } from './ShareReportModal';
 
 interface ReceiptModalProps {
   receiptId: number;
@@ -42,6 +43,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const { lang, t } = useSamiti();
   const [isProcessing, setIsProcessing] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+  const [showShareModal, setShowShareModal] = useState(false);
 
   useEffect(() => {
     document.body.classList.add('printing-receipt');
@@ -86,40 +88,24 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const handlePrint = async () => {
     setIsProcessing(true);
-    let printAttempted = false;
-
     try {
-      window.focus();
-      window.print();
-      printAttempted = true;
-    } catch (e) {
-      console.warn('Direct print blocked by sandbox:', e);
-    }
-
-    // In iframe environments where browser blocks native print dialog,
-    // automatically generate and download the crisp A4 PDF.
-    const inIframe = window.self !== window.top;
-    if (inIframe || !printAttempted) {
-      await downloadElementAsPdf('receipt-voucher-body', `receipt_${receiptId}_${member.name}`);
-      triggerToast(
-        lang === 'en'
-          ? 'Print-ready PDF downloaded!'
-          : 'প্রিন্ট-রেডি PDF ফাইল ডাউনলোড হয়েছে!'
+      const res = await printOrDownloadPdf(
+        'receipt-voucher-body',
+        `receipt_${receiptId}_${member.name}`
       );
-    }
-    setIsProcessing(false);
-  };
-
-  const handleDownloadPdf = async () => {
-    setIsProcessing(true);
-    const ok = await downloadElementAsPdf('receipt-voucher-body', `receipt_${receiptId}_${member.name}`);
-    setIsProcessing(false);
-    if (ok) {
-      triggerToast(
-        lang === 'en'
-          ? 'PDF downloaded successfully!'
-          : 'রিসিট PDF ফাইল ডাউনলোড হয়েছে!'
-      );
+      if (res.method === 'pdf') {
+        triggerToast(
+          res.success
+            ? lang === 'en'
+              ? 'Print-ready PDF downloaded!'
+              : 'প্রিন্ট-রেডি PDF ফাইল ডাউনলোড হয়েছে!'
+            : lang === 'en'
+            ? 'Could not generate PDF. Please try on a full browser window.'
+            : 'PDF তৈরি করা যায়নি। অনুগ্রহ করে মূল ব্রাউজার থেকে প্রিন্ট করুন।'
+        );
+      }
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -127,6 +113,20 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     lang === 'en'
       ? numberToEnglishWords(grandTotal)
       : numberToBengaliWords(grandTotal);
+
+  const getReceiptShareText = () => {
+    const isEn = lang === 'en';
+    const itemLines = payments
+      .map(
+        (p, i) =>
+          `${i + 1}. ${p.description}: ${formatCurrencyWithLang(p.amount, lang)}`
+      )
+      .join('\n');
+
+    return isEn
+      ? `${settings.heading}\nMoney Receipt #${formatReceiptId(receiptId)}\nDate: ${formatDateWithLang(first.date, lang)}\n--------------------\nMember: ${member.name} (${formatMemberId(member.id)})\nMobile: ${member.mobile || '-'}\n\nDetails:\n${itemLines}\n--------------------\nTotal Paid: ${formatCurrencyWithLang(grandTotal, lang)}\nIn Words: ${amountInWords}`
+      : `${settings.heading}\nটাকা জমার রিসিট #${formatReceiptId(receiptId)}\nতারিখ: ${formatDateWithLang(first.date, lang)}\n--------------------\nসদস্য: ${member.name} (${formatMemberId(member.id)})\nমোবাইল: ${member.mobile || '-'}\n\nবিবরণ:\n${itemLines}\n--------------------\nসর্বমোট জমা: ${formatCurrencyWithLang(grandTotal, lang)}\nকথায়: ${amountInWords}`;
+  };
 
   return (
     <div
@@ -153,6 +153,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
           <div className="flex items-center gap-2">
             <button
+              onClick={() => setShowShareModal(true)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer shadow-sm"
+              title={lang === 'en' ? 'Send via WhatsApp, Facebook, or Other Apps' : 'ফেসবুক, হোয়াটসঅ্যাপ ও অন্যান্য অ্যাপে পাঠান'}
+            >
+              <Share2 className="w-4 h-4" />
+              <span>{lang === 'en' ? 'Send' : 'পাঠান'}</span>
+            </button>
+
+            <button
               onClick={handlePrint}
               disabled={isProcessing}
               className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer shadow-sm disabled:opacity-50"
@@ -164,16 +173,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <Printer className="w-4 h-4" />
               )}
               <span>{t('printReceiptBtn')}</span>
-            </button>
-
-            <button
-              onClick={handleDownloadPdf}
-              disabled={isProcessing}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer shadow-sm disabled:opacity-50"
-              title={lang === 'en' ? 'Download PDF' : 'PDF ডাউনলোড'}
-            >
-              <Download className="w-4 h-4" />
-              <span>{lang === 'en' ? 'PDF' : 'PDF ডাউনলোড'}</span>
             </button>
 
             <button
@@ -444,7 +443,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <span className="text-slate-400">| {member.name}</span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => setShowShareModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer shadow-sm"
+              title={lang === 'en' ? 'Send via WhatsApp, Facebook, or Other Apps' : 'ফেসবুক, হোয়াটসঅ্যাপ ও অন্যান্য অ্যাপে পাঠান'}
+            >
+              <Share2 className="w-4 h-4" />
+              <span>{lang === 'en' ? 'Send' : 'পাঠান'}</span>
+            </button>
+
             <button
               onClick={handlePrint}
               disabled={isProcessing}
@@ -459,15 +467,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </button>
 
             <button
-              onClick={handleDownloadPdf}
-              disabled={isProcessing}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-50"
-            >
-              <Download className="w-4 h-4" />
-              <span>PDF</span>
-            </button>
-
-            <button
               onClick={onClose}
               className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer shadow-xs"
             >
@@ -477,6 +476,22 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ShareReportModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        title={
+          lang === 'en'
+            ? `Money Receipt #${formatReceiptId(receiptId)}`
+            : `টাকা জমার রিসিট #${formatReceiptId(receiptId)}`
+        }
+        summaryText={getReceiptShareText()}
+        elementId="receipt-voucher-body"
+        filename={`receipt_${receiptId}_${member.name}`}
+        recipientPhone={member.mobile}
+        recipientName={member.name}
+        lang={lang}
+      />
     </div>
   );
 };
