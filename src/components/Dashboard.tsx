@@ -34,7 +34,7 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onViewReceipt }) => {
-  const { data, getReceiptsGrouped, can, lang, t } = useSamiti();
+  const { data, currentUser, getReceiptsGrouped, can, lang, t } = useSamiti();
 
   const activeMembers = data.members.filter((m) => m.active);
   const receipts = getReceiptsGrouped();
@@ -126,7 +126,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onViewReceipt 
               ? `মেয়াদ আর ${formatNumberWithLang(Math.max(0, data.license.days_left), 'bn')} দিন অবশিষ্ট আছে (মেয়াদ: ${data.license.expiry})। ${data.license.msg}`
               : `Only ${formatNumberWithLang(Math.max(0, data.license.days_left), 'en')} days remaining (Expiry: ${data.license.expiry}). ${data.license.msg}`}
           </div>
-          {can('settings') && (
+          {currentUser?.role === 'admin' && (
             <button
               onClick={() => onNavigate('admin', 'lic')}
               className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold cursor-pointer shrink-0"
@@ -304,7 +304,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onViewReceipt 
             <div className="p-2 rounded-lg bg-slate-100 text-slate-700 group-hover:scale-110 transition">
               <Building className="w-5 h-5" />
             </div>
-            <span className="mt-2 text-xs font-bold">{t('settings')}</span>
+            <span className="mt-2 text-xs font-bold">
+              {currentUser?.role === 'admin'
+                ? t('settings')
+                : lang === 'bn'
+                ? 'সমিতি সেটিংস'
+                : 'Organization Settings'}
+            </span>
           </button>
         )}
       </div>

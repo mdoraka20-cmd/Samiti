@@ -128,7 +128,12 @@ function SamitiApp() {
     },
     {
       id: 'settings',
-      label: t('settings'),
+      label:
+        currentUser.role === 'admin'
+          ? t('settings')
+          : lang === 'bn'
+          ? '⚙ সমিতি সেটিংস'
+          : '⚙ Organization Settings',
       icon: SettingsIcon,
       show: can('settings'),
     },
@@ -394,9 +399,11 @@ function SamitiApp() {
             />
           )}
 
-          {currentView === 'settings' && <SettingsView />}
+          {currentView === 'settings' && can('settings') && <SettingsView />}
 
-          {currentView === 'admin' && <AdminView initialTab="users" />}
+          {currentView === 'admin' && currentUser.role === 'admin' && (
+            <AdminView initialTab={(subView as any) || 'users'} />
+          )}
 
           {currentView === 'account' && <AdminView initialTab="account" />}
         </main>

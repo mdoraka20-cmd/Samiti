@@ -13,7 +13,8 @@ import { useSamiti } from '../context/SamitiContext';
 import { ConfirmModal } from './ConfirmModal';
 
 export const SettingsView: React.FC = () => {
-  const { data, updateSettings, restoreBackup, resetToDemo, lang, t } = useSamiti();
+  const { data, currentUser, updateSettings, restoreBackup, resetToDemo, lang, t } = useSamiti();
+  const isAdmin = currentUser?.role === 'admin';
 
   const [heading, setHeading] = useState(data.settings.heading);
   const [subheading, setSubheading] = useState(data.settings.subheading || '');
@@ -83,6 +84,7 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleDownloadBackup = () => {
+    if (!isAdmin) return;
     const timestamp = new Date()
       .toISOString()
       .replace(/[-:T]/g, '')
@@ -102,6 +104,7 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAdmin) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -131,6 +134,7 @@ export const SettingsView: React.FC = () => {
   };
 
   const handleConfirmResetDemo = () => {
+    if (!isAdmin) return;
     resetToDemo();
     setShowResetConfirm(false);
     triggerToast(lang === 'en' ? 'Demo data loaded!' : 'ডেমো ডাটা লোড হয়েছে!');
@@ -151,10 +155,20 @@ export const SettingsView: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <SettingsIcon className="w-6 h-6 text-slate-700" />
-            <span>{t('settingsTitle')}</span>
+            <span>
+              {isAdmin
+                ? t('settingsTitle')
+                : lang === 'en'
+                ? 'Organization Settings'
+                : 'সমিতি সেটিংস (Organization Settings)'}
+            </span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            {t('settingsSubtitle')}
+            {isAdmin
+              ? t('settingsSubtitle')
+              : lang === 'en'
+              ? 'Configure organization name, addresses, receipt headers, logo, and signatures.'
+              : 'সমিতির নাম, ঠিকানা, রিসিট হেডিং, লোগো ও স্বাক্ষর ব্যবস্থাপনা।'}
           </p>
         </div>
 
@@ -343,81 +357,85 @@ export const SettingsView: React.FC = () => {
         </div>
       </form>
 
-      {/* Backup and Restore Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Backup Download */}
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 className="font-bold text-slate-900 text-base mb-1">{t('backupDownloadTitle')}</h3>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              {t('backupDownloadDesc')}
-            </p>
-          </div>
-          <button
-            onClick={handleDownloadBackup}
-            className="w-full py-2.5 bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
-          >
-            <Download className="w-4 h-4" />
-            <span>{t('downloadBackupBtn')}</span>
-          </button>
-        </div>
+      {/* Backup, Restore & Reset Sections (Admin Only) */}
+      {isAdmin && (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Backup Download */}
+            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base mb-1">{t('backupDownloadTitle')}</h3>
+                <p className="text-xs text-slate-500 leading-relaxed mb-4">
+                  {t('backupDownloadDesc')}
+                </p>
+              </div>
+              <button
+                onClick={handleDownloadBackup}
+                className="w-full py-2.5 bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
+              >
+                <Download className="w-4 h-4" />
+                <span>{t('downloadBackupBtn')}</span>
+              </button>
+            </div>
 
-        {/* Backup Restore */}
-        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <h3 className="font-bold text-slate-900 text-base mb-1">{t('backupRestoreTitle')}</h3>
-            <p className="text-xs text-slate-500 leading-relaxed mb-4">
-              {t('backupRestoreDesc')}
-            </p>
+            {/* Backup Restore */}
+            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base mb-1">{t('backupRestoreTitle')}</h3>
+                <p className="text-xs text-slate-500 leading-relaxed mb-4">
+                  {t('backupRestoreDesc')}
+                </p>
+              </div>
+              <div>
+                <label className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs text-center">
+                  <Upload className="w-4 h-4" />
+                  <span>{t('uploadBackupBtn')}</span>
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={handleRestoreFile}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs text-center">
-              <Upload className="w-4 h-4" />
-              <span>{t('uploadBackupBtn')}</span>
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleRestoreFile}
-                className="hidden"
-              />
-            </label>
+
+          {/* Reset to Demo Data */}
+          <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-5 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <h4 className="font-bold text-amber-900 text-sm flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" />
+                <span>{t('resetDemoTitle')}</span>
+              </h4>
+              <p className="text-xs text-amber-800 mt-0.5">
+                {t('resetDemoDesc')}
+              </p>
+            </div>
+            <button
+              onClick={() => setShowResetConfirm(true)}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
+            >
+              {t('loadDemoBtn')}
+            </button>
           </div>
-        </div>
-      </div>
 
-      {/* Reset to Demo Data */}
-      <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-5 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h4 className="font-bold text-amber-900 text-sm flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4" />
-            <span>{t('resetDemoTitle')}</span>
-          </h4>
-          <p className="text-xs text-amber-800 mt-0.5">
-            {t('resetDemoDesc')}
-          </p>
-        </div>
-        <button
-          onClick={() => setShowResetConfirm(true)}
-          className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
-        >
-          {t('loadDemoBtn')}
-        </button>
-      </div>
-
-      {/* CONFIRM RESET DEMO MODAL */}
-      {showResetConfirm && (
-        <ConfirmModal
-          isOpen={true}
-          title={t('resetDemoTitle')}
-          message={
-            lang === 'en'
-              ? 'Warning: Reloading sample demo data will reset current records to the default demo state. Do you want to proceed?'
-              : 'সতর্কতা: নমুনা ডেমো ডাটা লোড করলে বর্তমান হিসাব প্রাথমিক নমুনা তথ্যে পরিবর্তিত হবে। আপনি কি এগিয়ে যেতে চান?'
-          }
-          confirmLabel={lang === 'en' ? 'Yes, Load Demo Data' : 'হ্যাঁ, ডেমো ডাটা লোড করুন'}
-          onConfirm={handleConfirmResetDemo}
-          onCancel={() => setShowResetConfirm(false)}
-        />
+          {/* CONFIRM RESET DEMO MODAL */}
+          {showResetConfirm && (
+            <ConfirmModal
+              isOpen={true}
+              title={t('resetDemoTitle')}
+              message={
+                lang === 'en'
+                  ? 'Warning: Reloading sample demo data will reset current records to the default demo state. Do you want to proceed?'
+                  : 'সতর্কতা: নমুনা ডেমো ডাটা লোড করলে বর্তমান হিসাব প্রাথমিক নমুনা তথ্যে পরিবর্তিত হবে। আপনি কি এগিয়ে যেতে চান?'
+              }
+              confirmLabel={lang === 'en' ? 'Yes, Load Demo Data' : 'হ্যাঁ, ডেমো ডাটা লোড করুন'}
+              onConfirm={handleConfirmResetDemo}
+              onCancel={() => setShowResetConfirm(false)}
+            />
+          )}
+        </>
       )}
     </div>
   );

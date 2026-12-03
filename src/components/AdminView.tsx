@@ -34,7 +34,10 @@ export const AdminView: React.FC<AdminViewProps> = ({ initialTab = 'users' }) =>
     t,
   } = useSamiti();
 
-  const [activeTab, setActiveTab] = useState<'users' | 'lic' | 'wipe' | 'account'>(initialTab);
+  const isAdmin = currentUser?.role === 'admin';
+  const [activeTab, setActiveTab] = useState<'users' | 'lic' | 'wipe' | 'account'>(
+    isAdmin ? initialTab : 'account'
+  );
   const [toastMessage, setToastMessage] = useState<string>('');
   const [formError, setFormError] = useState<string>('');
 
@@ -84,7 +87,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ initialTab = 'users' }) =>
     income: lang === 'en' ? 'Income Ledger' : 'আয় হিসাব',
     expense: lang === 'en' ? 'Expense Ledger' : 'ব্যয় হিসাব',
     reports: lang === 'en' ? 'All Reports' : 'সকল রিপোর্ট',
-    settings: lang === 'en' ? 'Settings & Backup' : 'সেটিংস ও ব্যাকআপ',
+    settings: lang === 'en' ? 'Organization Settings' : 'সমিতি সেটিংস',
   };
 
   const handleTogglePerm = (perm: Permission) => {
@@ -244,43 +247,55 @@ export const AdminView: React.FC<AdminViewProps> = ({ initialTab = 'users' }) =>
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Shield className="w-6 h-6 text-indigo-700" />
-            <span>{t('adminPanelTitle')}</span>
+            <span>
+              {isAdmin
+                ? t('adminPanelTitle')
+                : lang === 'en'
+                ? 'Account Security'
+                : 'অ্যাকাউন্ট নিরাপত্তা ও পাসওয়ার্ড'}
+            </span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            {t('adminPanelSubtitle')}
+            {isAdmin
+              ? t('adminPanelSubtitle')
+              : lang === 'en'
+              ? 'Update your account login password.'
+              : 'আপনার লগইন পাসওয়ার্ড পরিবর্তন করুন।'}
           </p>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {[
-          { key: 'users', label: t('tabUserAccess') },
-          { key: 'lic', label: t('tabLicenseRenewal') },
-          { key: 'account', label: t('tabChangePassword') },
-          { key: 'wipe', label: t('tabDataWipe') },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => {
-              setActiveTab(tab.key as any);
-              setFormError('');
-            }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === tab.key
-                ? 'bg-indigo-900 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* Tabs (Admin sees all tabs; non-admin only sees Account password change) */}
+      {isAdmin && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {[
+            { key: 'users', label: t('tabUserAccess') },
+            { key: 'lic', label: t('tabLicenseRenewal') },
+            { key: 'account', label: t('tabChangePassword') },
+            { key: 'wipe', label: t('tabDataWipe') },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => {
+                setActiveTab(tab.key as any);
+                setFormError('');
+              }}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap cursor-pointer ${
+                activeTab === tab.key
+                  ? 'bg-indigo-900 text-white shadow-sm'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* ======================================================== */}
-      {/* TAB 1: USERS & ACCESS CONTROL                            */}
+      {/* TAB 1: USERS & ACCESS CONTROL (ADMIN ONLY)               */}
       {/* ======================================================== */}
-      {activeTab === 'users' && (
+      {isAdmin && activeTab === 'users' && (
         <div className="space-y-6">
           {formError && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs flex items-center gap-2 font-medium">
@@ -518,9 +533,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ initialTab = 'users' }) =>
       )}
 
       {/* ======================================================== */}
-      {/* TAB 2: LICENSE & RENEWAL                                 */}
+      {/* TAB 2: LICENSE & RENEWAL (ADMIN ONLY)                    */}
       {/* ======================================================== */}
-      {activeTab === 'lic' && (
+      {isAdmin && activeTab === 'lic' && (
         <form
           onSubmit={handleSaveLicense}
           className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-6 max-w-2xl"
@@ -717,7 +732,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ initialTab = 'users' }) =>
       {/* ======================================================== */}
       {/* TAB 3: PASSWORD CHANGE                                   */}
       {/* ======================================================== */}
-      {activeTab === 'account' && (
+      {(!isAdmin || activeTab === 'account') && (
         <form
           onSubmit={handleChangePassword}
           className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4 max-w-md"
@@ -817,9 +832,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ initialTab = 'users' }) =>
       )}
 
       {/* ======================================================== */}
-      {/* TAB 4: DATA WIPE                                         */}
+      {/* TAB 4: DATA WIPE (ADMIN ONLY)                            */}
       {/* ======================================================== */}
-      {activeTab === 'wipe' && (
+      {isAdmin && activeTab === 'wipe' && (
         <form
           onSubmit={handleInitiateWipe}
           className="bg-white rounded-xl border border-rose-300 p-6 shadow-xs space-y-4 max-w-lg"
